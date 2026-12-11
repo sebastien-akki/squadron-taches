@@ -1,3 +1,10 @@
+## 0.2.0 · 2026-12-11
+
+- Delete a task, from its card or from the Done list: the button asks "Delete?" first, and so does every other deletion (a link, a follow-up, a client).
+- Rename a client with the pencil in its header; follow-ups renamed to an existing client join it. A trash icon deletes a client with its follow-ups.
+- Add an address to a client with the small "+" in its header instead of a full-width button.
+- A Cancel button (or Escape) on every add form: new task, new client, link and address.
+
 ## 0.1.1 · 2026-12-11
 
 - Importing from Chrome works when Squadron runs as an AppImage: the script that reads Chrome no longer picks up Squadron's own Python settings.

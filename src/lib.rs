@@ -64,6 +64,14 @@ fn apply(m: &Value, d: &mut model::Data) -> Option<(String, String)> {
         "edit" => {
             let _ = model::edit(d, id, s("field"), s("text"), None, t);
         }
+        "delete" => {
+            model::delete(d, id);
+            let mut m = drafts();
+            m.retain(|_, task| task != id);
+            set_drafts(&m);
+        }
+        "client.rename" => model::rename_client(d, s("from"), s("to")),
+        "client.delete" => model::delete_client(d, s("client")),
         "move" => model::move_to(d, id, m["index"].as_u64().unwrap_or(0) as usize),
         "done" => model::finish(d, id, m["done"].as_bool().unwrap_or(false), t),
         "link.add" => model::link_add(d, id, s("url"), s("title")),
