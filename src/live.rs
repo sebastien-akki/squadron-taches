@@ -268,6 +268,16 @@ fn requests(k: &Kind, accounts: &[Account]) -> Result<(String, Vec<Request>), St
     Ok((a.id.clone(), reqs))
 }
 
+pub fn pipeline_by_number(list: &Value, n: u64) -> Option<&Value> {
+    list["values"].as_array()?.iter().find(|p| p["build_number"].as_u64() == Some(n))
+}
+
+fn pipeline_fetch(a: &Account, ws: &str, repo: &str, n: u64) -> Option<Value> {
+    let url = format!("https://{BITBUCKET}/2.0/repositories/{ws}/{repo}/pipelines/?sort=-created_on&pagelen=100");
+    let Ok((200, list)) = parse(host::fetch(&request(a, url))) else { return None };
+    pipeline_by_number(&list, n).cloned()
+}
+
 pub fn refresh(d: &mut Data) {
     let accounts = host::accounts();
     let urls: BTreeSet<&String> = d.tasks.iter().filter(|t| t.done == 0).flat_map(|t| t.links.iter().map(|l| &l.url)).collect();
@@ -281,7 +291,17 @@ pub fn refresh(d: &mut Data) {
         });
         plan.push((url.clone(), k, span));
     }
-    let got: Vec<Got> = host::fetch_many(&reqs).into_iter().map(parse).collect();
+    let mut got: Vec<Got> = host::fetch_many(&reqs).into_iter().map(parse).collect();
+    for (_, k, span) in &plan {
+        let (Kind::Pipeline { ws, repo: r, id }, Ok((acc, range))) = (k, span) else { continue };
+        if !matches!(got[range.start], Ok((404, _))) {
+            continue;
+        }
+        let Some(a) = accounts.iter().find(|a| &a.id == acc) else { continue };
+        if let Some(p) = pipeline_fetch(a, ws, r, *id) {
+            got[range.start] = Ok((200, p));
+        }
+    }
     let now = crate::now();
     for (url, k, span) in plan {
         let account = span.as_ref().map(|(a, _)| a.clone()).unwrap_or_default();
@@ -377,6 +397,15 @@ mod tests {
         assert_eq!((alert_of(&l), l.tone.as_str()), ("declined", "err"));
         let l = pr_live(&pr("OPEN", &[]), &builds(&[]));
         assert_eq!((alert_of(&l), l.text.as_str()), ("", "open"));
+    }
+
+    #[test]
+    fn pipeline_number() {
+        let list = json!({ "values": [{ "build_number": 9 }, { "build_number": 7, "state": { "name": "PENDING" } }] });
+        assert_eq!(pipeline_by_number(&list, 7).map(|p| p["state"]["name"].clone()), Some(json!("PENDING")));
+        assert!(pipeline_by_number(&list, 8).is_none());
+        assert!(pipeline_by_number(&json!({ "values": "x" }), 7).is_none());
+        assert!(pipeline_by_number(&json!({}), 7).is_none());
     }
 
     #[test]

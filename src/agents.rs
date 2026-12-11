@@ -50,6 +50,11 @@ pub fn draft(t: &Task, live: &BTreeMap<String, Live>) -> Value {
 }
 
 pub fn attach(d: &mut Data, task: &str, agent: &str) {
+    if d.tasks.iter().any(|t| t.id == task) {
+        for t in d.tasks.iter_mut().filter(|t| t.id != task) {
+            t.agents.retain(|a| a != agent);
+        }
+    }
     if let Some(t) = d.tasks.iter_mut().find(|t| t.id == task) {
         if !agent.is_empty() && !t.agents.iter().any(|a| a == agent) {
             t.agents.push(agent.to_string());
@@ -164,6 +169,17 @@ mod tests {
         assert!(d.tasks[1].agents.is_empty());
         assert!(!auto_attach(&mut d, &agents));
         assert!(!auto_attach(&mut d, &[pair("a1", "ACME-12 other")]));
+    }
+
+    #[test]
+    fn attach_moves_the_agent() {
+        let mut d = Data { tasks: vec![task("t1", "", "A"), task("t2", "", "B")], ..Data::default() };
+        attach(&mut d, "t1", "a1");
+        attach(&mut d, "t2", "a1");
+        assert!(d.tasks[0].agents.is_empty() && d.tasks[0].detached.is_empty());
+        assert_eq!(d.tasks[1].agents, ["a1"]);
+        attach(&mut d, "gone", "a1");
+        assert_eq!(d.tasks[1].agents, ["a1"]);
     }
 
     #[test]
