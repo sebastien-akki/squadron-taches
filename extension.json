@@ -1,0 +1,89 @@
+{
+  "id": "taches",
+  "version": "0.1.0",
+  "api": 1,
+  "squadron": ">=0.84.0",
+  "category": "tools",
+  "name": { "en": "Tasks", "fr": "Tâches" },
+  "description": {
+    "en": "Your ordered task list across every client: what to do now and next, linked to Jira tickets, pull requests, Chrome tab groups and agents.",
+    "fr": "Votre liste de tâches ordonnée, tous clients confondus : ce qu’il faut faire maintenant et ensuite, reliée aux tickets Jira, aux pull requests, aux groupes d’onglets Chrome et aux agents."
+  },
+  "logo": "logo.svg",
+  "wasm": "target/wasm32-wasip2/release/taches.wasm",
+  "contributes": {
+    "items": [
+      {
+        "slot": "header.pages",
+        "id": "page",
+        "label": { "en": "Tasks", "fr": "Tâches" },
+        "hint": { "en": "Your tasks across every client", "fr": "Vos tâches, tous clients confondus" },
+        "icon": "logo",
+        "action": { "panel.open": "page" }
+      }
+    ],
+    "tools": [
+      {
+        "name": "note",
+        "description": "Records where the task you work on stands in the user's Tasks page: where it stands, the next step, who it waits for. Only for an agent linked to a task there. Call it when you stop for the user (step done, blocked, waiting for someone), not every turn.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "now": { "type": "string", "description": "Where the task stands, in one or two sentences, in the user's language." },
+            "next": { "type": "string", "description": "The next step." },
+            "waiting": { "type": "string", "description": "Who the task waits for, if anyone." }
+          }
+        }
+      }
+    ],
+    "panels": [
+      { "id": "page", "title": { "en": "Tasks", "fr": "Tâches" }, "page": "panel/page.html" }
+    ],
+    "accounts": {
+      "label": { "en": "Jira sites and Bitbucket", "fr": "Sites Jira et Bitbucket" },
+      "check": true,
+      "fields": [
+        {
+          "id": "site",
+          "label": { "en": "Site", "fr": "Site" },
+          "kind": "host",
+          "hint": {
+            "en": "company.atlassian.net for Jira, or api.bitbucket.org to show the state of pull requests and pipelines",
+            "fr": "entreprise.atlassian.net pour Jira, ou api.bitbucket.org pour afficher l’état des pull requests et des pipelines"
+          }
+        },
+        {
+          "id": "email",
+          "label": { "en": "Email", "fr": "E-mail" },
+          "hint": { "en": "Your Atlassian email", "fr": "Votre e-mail Atlassian" }
+        },
+        {
+          "id": "token",
+          "label": { "en": "API token", "fr": "Jeton d’API" },
+          "kind": "secret",
+          "hint": {
+            "en": "Jira: an API token (not “with scopes”), to show the state of tickets. Bitbucket: an API token with scopes, app Bitbucket, with the scopes below, to show the state of pull requests and pipelines.",
+            "fr": "Jira : un jeton d’API (pas « avec des portées »), pour afficher l’état des tickets. Bitbucket : un jeton d’API avec des portées, application Bitbucket, avec les portées ci-dessous, pour afficher l’état des pull requests et des pipelines."
+          },
+          "url": "https://id.atlassian.com/manage-profile/security/api-tokens",
+          "copy": ["read:user:bitbucket", "read:repository:bitbucket", "read:pullrequest:bitbucket", "read:pipeline:bitbucket"]
+        }
+      ]
+    },
+    "settings": {
+      "options": [
+        {
+          "id": "chrome-profile",
+          "kind": "text",
+          "default": "~/.config/google-chrome/Default",
+          "label": { "en": "Chrome profile folder", "fr": "Dossier du profil Chrome" },
+          "hint": { "en": "Its tab groups are offered in Tasks", "fr": "Ses groupes d’onglets sont proposés dans Tâches" }
+        }
+      ]
+    }
+  },
+  "permissions": {
+    "exec": ["./bin/chrome-groups"],
+    "agents": ["read", "activity", "show"]
+  }
+}

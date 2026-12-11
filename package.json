@@ -1,0 +1,6 @@
+{
+  "name": "taches",
+  "private": true,
+  "scripts": { "test:page": "node tests/page.mjs" },
+  "devDependencies": { "playwright-core": "^1.50.0" }
+}

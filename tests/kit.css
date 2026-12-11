@@ -1,0 +1,11 @@
+:root { color-scheme: dark; --bg-main: #1c1816; --surface-1: #221d1a; --surface-2: #26211e; --surface-3: #2e2724; --border: #2b2522; --border-focus: #8e7a6e; --text: #ede6e1; --text-strong: #ffffff; --text-muted: #b3a79f; --text-dim: #a89c94; --ink: #1a1513; --accent: #e08a5b; --accent-link: #f0a57a; --ok-text: #bfe7df; --err-text: #f8bdb1; --sans: 'DM Sans', 'Segoe UI', sans-serif; --mono: 'DM Mono', monospace; }
+html, body { margin: 0; background: var(--bg-main); color: var(--text); font: 400 13.5px/1.5 var(--sans); }
+a { color: var(--accent-link); }
+h1, h2, h3 { color: var(--text-strong); font-weight: 600; }
+code, pre { font-family: var(--mono); }
+button { height: 32px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--surface-2); color: var(--text); font: 500 13px var(--sans); cursor: pointer; }
+button:hover { background: var(--surface-3); }
+button.primary { background: var(--text); color: var(--ink); font-weight: 700; }
+input, select, textarea { padding: 6px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-1); color: var(--text); font: inherit; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--border-focus); }
+.muted { color: var(--text-muted); }
