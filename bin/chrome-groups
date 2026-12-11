@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+import collections
+import glob
+import hashlib
+import json
+import os
+import struct
+import sys
+
+
+def pickle_reader(buf):
+    pos = [4]
+
+    def i32():
+        v = struct.unpack_from('<i', buf, pos[0])[0]
+        pos[0] += 4
+        return v
+
+    def u64():
+        v = struct.unpack_from('<Q', buf, pos[0])[0]
+        pos[0] += 8
+        return v
+
+    def s8():
+        n = i32()
+        v = buf[pos[0]:pos[0] + n]
+        pos[0] += (n + 3) & ~3
+        return v.decode('utf-8', 'replace')
+
+    def s16():
+        n = i32()
+        v = buf[pos[0]:pos[0] + 2 * n]
+        pos[0] += (2 * n + 3) & ~3
+        return v.decode('utf-16-le', 'replace')
+
+    return i32, u64, s8, s16
+
+
+def parse(data):
+    if data[:4] != b'SNSS':
+        raise ValueError('not a session file')
+    p = 8
+    tabs = collections.defaultdict(dict)
+    groups = {}
+    closed_windows = set()
+    while p + 3 <= len(data):
+        size = struct.unpack_from('<H', data, p)[0]
+        cid = data[p + 2]
+        body = data[p + 3:p + 2 + size]
+        p += 2 + size
+        try:
+            if cid == 0:
+                w, t = struct.unpack_from('<ii', body)
+                tabs[t]['win'] = w
+            elif cid == 2:
+                t, i = struct.unpack_from('<ii', body)
+                tabs[t]['idx'] = i
+            elif cid == 6:
+                i32, u64, s8, s16 = pickle_reader(body)
+                t = i32()
+                ni = i32()
+                url = s8()
+                title = s16()
+                tabs[t].setdefault('navs', {})[ni] = (url, title)
+            elif cid == 7:
+                t, i = struct.unpack_from('<ii', body)
+                tabs[t]['sel'] = i
+            elif cid == 12:
+                t = struct.unpack_from('<i', body)[0]
+                tabs[t]['pinned'] = bool(body[4])
+            elif cid == 16:
+                tabs[struct.unpack_from('<i', body)[0]]['closed'] = True
+            elif cid == 17:
+                closed_windows.add(struct.unpack_from('<i', body)[0])
+            elif cid == 25:
+                # The group token sits after 4 bytes of struct padding.
+                t = struct.unpack_from('<i', body)[0]
+                hi, lo = struct.unpack_from('<QQ', body, 8)
+                has = body[24] if len(body) > 24 else 1
+                tabs[t]['group'] = (hi, lo) if has else None
+            elif cid == 27:
+                i32, u64, s8, s16 = pickle_reader(body)
+                hi = u64()
+                lo = u64()
+                groups[(hi, lo)] = s16()
+        except Exception:
+            pass
+    return tabs, groups, closed_windows
+
+
+def collect(data, read, skip, skip_hashes):
+    tabs, names, closed_windows = parse(data)
+    win_rank = {}
+    members = collections.OrderedDict()
+    for d in tabs.values():
+        if d.get('closed') or 'win' not in d or d['win'] in closed_windows or 'navs' not in d:
+            continue
+        rank = win_rank.setdefault(d['win'], len(win_rank))
+        if d.get('pinned') or not d.get('group'):
+            continue
+        navs = d['navs']
+        url, title = navs.get(d.get('sel', max(navs))) or navs[max(navs)]
+        members.setdefault(d['group'], []).append(((rank, d.get('idx', 999)), url, title))
+    out, unnamed = [], 0
+    for token, rows in sorted(members.items(), key=lambda kv: min(kv[1])[0]):
+        gid = f'{token[0]:016x}{token[1]:016x}'
+        name = names.get(token, '')
+        digest = hashlib.sha256(name.encode()).hexdigest()
+        if gid in skip or digest in skip_hashes:
+            continue
+        if not name:
+            unnamed += 1
+            continue
+        rows.sort(key=lambda r: r[0])
+        out.append({
+            'id': gid, 'name': name, 'hash': digest,
+            'tabs': [{'url': u, 'title': t} for _, u, t in rows] if gid in read else [],
+        })
+    return out, unnamed
+
+
+def main():
+    try:
+        req = json.load(sys.stdin)
+        if not isinstance(req, dict):
+            raise ValueError('request is not an object')
+        profile = req.get('profile', '~/.config/google-chrome/Default')
+        if not isinstance(profile, str):
+            raise ValueError('profile is not a string')
+        files = glob.glob(os.path.join(glob.escape(os.path.expanduser(profile)), 'Sessions', 'Session_*'))
+        if not files:
+            print(json.dumps({'error': 'no-session'}))
+            return 1
+        newest = max(files, key=os.path.getmtime)
+        with open(newest, 'rb') as f:
+            data = f.read()
+        groups, unnamed = collect(
+            data, set(req.get('read') or []), set(req.get('skip') or []), set(req.get('skip_hashes') or []))
+        print(json.dumps({'at': int(os.path.getmtime(newest)), 'groups': groups, 'unnamed': unnamed}))
+        return 0
+    except Exception:
+        print(json.dumps({'error': 'unreadable'}))
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
