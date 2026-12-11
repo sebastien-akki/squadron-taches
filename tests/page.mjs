@@ -330,6 +330,8 @@ try {
   assert.equal(await bad.locator('.card-title').inputValue(), 'Export the orders')
   await bad.evaluate(() => window.emit({ ...window.squadron_state, chromeError: 'unreadable' }))
   assert.equal(await bad.locator('.chrome-err').textContent(), 'Chrome session unreadable.')
+  await bad.evaluate(() => window.emit({ ...window.squadron_state, chromeError: 'no-start' }))
+  assert.equal(await bad.locator('.chrome-err').textContent(), 'The script that reads Chrome did not start. It needs Python 3.')
   await bad.evaluate(() => window.emit({ ...window.squadron_state, chromeError: 'disk on fire' }))
   assert.equal(await bad.locator('.chrome-err').textContent(), 'disk on fire')
 

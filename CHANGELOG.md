@@ -1,3 +1,8 @@
+## 0.1.1 · 2026-12-11
+
+- Importing from Chrome works when Squadron runs as an AppImage: the script that reads Chrome no longer picks up Squadron's own Python settings.
+- When that script cannot start, the page says so and that it needs Python 3, instead of reporting an unreadable Chrome session.
+
 ## 0.1.0 · 2026-12-10
 
 - The Tasks page, from the Extensions menu: add a task by a title, a Jira key or a link, keep it in order and rename it from its card.

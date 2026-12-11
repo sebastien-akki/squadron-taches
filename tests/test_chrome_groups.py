@@ -135,6 +135,12 @@ class ChromeGroups(unittest.TestCase):
         code, out = run(None, {})
         self.assertEqual((code, out), (1, {"error": "no-session"}))
 
+    def test_runs_despite_a_foreign_python_environment(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "PATH": os.environ["PATH"], "PYTHONHOME": "/nonexistent", "PYTHONPATH": "/nonexistent"}
+            p = subprocess.run([SCRIPT], input=json.dumps({"profile": home}), capture_output=True, text=True, env=env)
+        self.assertEqual((p.returncode, p.stdout), (1, '{"error": "no-session"}\n'))
+
     def test_unreadable(self):
         code, out = run(b"garbage", {})
         self.assertEqual((code, out), (1, {"error": "unreadable"}))
