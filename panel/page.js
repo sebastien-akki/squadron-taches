@@ -118,7 +118,7 @@ function linkHTML(t, l) {
   const cls = v?.error || v?.tone === 'err' ? 'err' : v?.tone === 'ok' ? 'ok' : ''
   const text = v && (v.text || msg) ? `<span class="st ${cls}">${changed(l, v) ? '<span class="dot"></span>' : ''}${esc([v.text && liveText(v), msg, v.error && v.text && v.at && stateFrom(v.at)].filter(Boolean).join(' · '))}</span>` : ''
   const fix = v?.error === 'no-account' || v?.error === 'refused' ? `<button class="sm ghost" data-act="account" data-url="${esc(l.url)}">${T.account}</button>` : ''
-  return `<div class="lk">${name}<span class="lk-wrap">${text}${fix}<button class="icon rm" aria-label="${T.rename}" data-act="rename" data-id="${t.id}" data-url="${esc(l.url)}">✎</button>${delBtn(`l:${t.id}:${l.url}`, { type: 'link.remove', id: t.id, url: l.url }, T.rmLink, 'icon rm', '×')}</span></div>`
+  return `<div class="lk">${name}<span class="lk-wrap">${text}${fix}<button class="icon rm" aria-label="${T.rename}" data-act="rename" data-id="${t.id}" data-url="${esc(l.url)}">✎</button>${delBtn(`l:${t.id}:${l.url}`, { type: 'link.remove', id: t.id, url: l.url }, T.rmLink, 'icon rm del', '×')}</span></div>`
 }
 function cardBody(t) {
   return `<div class="cols">
@@ -145,8 +145,8 @@ function railHTML(s) {
   const row = (f) =>
     editFollow === f.id
       ? `<div class="fedit" data-id="${f.id}"><input data-k="fe:c" aria-label="${T.client}" value="${esc(f.client)}" placeholder="${T.client}" /><input data-k="fe:t" aria-label="${T.titleOpt}" value="${esc(f.title)}" placeholder="${esc(short(f.url))}" /></div>`
-      : `<div class="fw">${f.url.startsWith('https://') ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title || short(f.url))}</a>` : `<span class="plain">${esc(f.title || short(f.url))}</span>`}<button class="icon rm" aria-label="${T.editFollow}" data-act="follow-edit" data-id="${f.id}">✎</button>${delBtn(`f:${f.id}`, { type: 'follow.remove', id: f.id }, T.rmFollow, 'icon rm', '×')}</div>`
-  const head = (c) => `<div class="chead">${renamingClient === c ? `<input class="crename" aria-label="${esc(T.renameClient(c))}" data-k="cr:${esc(c)}" value="${esc(c)}" />` : `<div class="up">${esc(c)}</div>`}<button class="icon rm" aria-label="${esc(T.renameClient(c))}" title="${esc(T.renameClient(c))}" data-act="client-rename" data-client="${esc(c)}">✎</button><button class="icon rm" aria-label="${esc(T.addAddr(c))}" title="${esc(T.addAddr(c))}" data-act="follow-add" data-client="${esc(c)}">+</button>${delBtn(`c:${c}`, { type: 'client.delete', client: c }, T.delClient(c), 'icon rm', '🗑')}</div>`
+      : `<div class="fw">${f.url.startsWith('https://') ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title || short(f.url))}</a>` : `<span class="plain">${esc(f.title || short(f.url))}</span>`}<button class="icon rm" aria-label="${T.editFollow}" data-act="follow-edit" data-id="${f.id}">✎</button>${delBtn(`f:${f.id}`, { type: 'follow.remove', id: f.id }, T.rmFollow, 'icon rm del', '×')}</div>`
+  const head = (c) => `<div class="chead">${renamingClient === c ? `<input class="crename" aria-label="${esc(T.renameClient(c))}" data-k="cr:${esc(c)}" value="${esc(c)}" />` : `<div class="up">${esc(c)}</div>`}<button class="icon rm" aria-label="${esc(T.renameClient(c))}" title="${esc(T.renameClient(c))}" data-act="client-rename" data-client="${esc(c)}">✎</button><button class="icon rm" aria-label="${esc(T.addAddr(c))}" title="${esc(T.addAddr(c))}" data-act="follow-add" data-client="${esc(c)}">+</button>${delBtn(`c:${c}`, { type: 'client.delete', client: c }, T.delClient(c), 'icon rm del', '🗑')}</div>`
   const fl = clients.map((c) => `<div class="client">${head(c)}${s.follows.filter((f) => f.client === c).map(row).join('')}${addTo === c ? form(c) : ''}</div>`).join('')
   const nw = addTo === '' ? `<div class="client">${form('')}</div>` : `<button class="sm ghost" data-act="follow-add" data-client="">${T.newClient}</button>`
   return `<section class="panel"><button class="sm" data-act="chrome">${T.imp}</button>${s.chromeAt ? `<div class="by">${T.chromeAt(hhmm(s.chromeAt))}</div>` : ''}${err}</section>
@@ -204,12 +204,14 @@ const send = (m) => {
   errText = ''
   squadron.send(m)
 }
-const cancelDel = () => {
+const cancelDel = (force = true) => {
   clearTimeout(delTimer)
+  const a = document.activeElement
+  const move = force || !a || a === document.body || a.closest('.confirm')
   const key = confirmKey
   confirmKey = null
   render(S)
-  if (key) byK(`d:${key}`)?.focus()
+  if (key && move) byK(`d:${key}`)?.focus()
 }
 const onClick = (e) => {
   const b = e.target.closest('[data-act]')
@@ -236,7 +238,7 @@ const onClick = (e) => {
   } else if (act === 'del') {
     confirmKey = b.dataset.key
     clearTimeout(delTimer)
-    delTimer = setTimeout(cancelDel, 4000)
+    delTimer = setTimeout(() => cancelDel(false), 4000)
     render(S)
     byK(`dn:${b.dataset.key}`)?.focus()
   } else if (act === 'del-no') cancelDel()

@@ -359,6 +359,13 @@ try {
   assert.deepEqual((await sent(dt, 'delete')).at(-1), { type: 'delete', id: 't4' })
   assert.equal((await sent(dt, 'delete')).length, 2)
 
+  const tm = await withFollows({ tasks: [task('t1', { title: 'Alpha' })] })
+  await tm.locator('.now ' + kind('t:t1')).click()
+  await tm.locator('.now textarea[data-field="next"]').focus()
+  await tm.waitForTimeout(4300)
+  assert.equal(await tm.locator('.now .confirm').count(), 0)
+  assert.equal(await tm.evaluate(() => document.activeElement?.dataset.field), 'next', 'the timeout leaves focus where the user is typing')
+
   const dl = await withFollows({ tasks: [task('t1', { title: 'Alpha', links: [{ url: JIRA, title: 'ACME-12', seen: '' }] })] })
   await cancels(dl, () => dl.getByRole('button', { name: 'Remove the link' }).click(), () => noDelete(dl, 'link.remove'))
   await dl.getByRole('button', { name: 'Remove the link' }).click()
