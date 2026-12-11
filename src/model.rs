@@ -194,6 +194,22 @@ pub fn finish(d: &mut Data, id: &str, done: bool, now: u64) {
     }
 }
 
+pub fn delete(d: &mut Data, id: &str) {
+    d.tasks.retain(|t| t.id != id);
+}
+
+pub fn rename_client(d: &mut Data, from: &str, to: &str) {
+    let to = to.trim();
+    if to.is_empty() {
+        return;
+    }
+    d.follows.iter_mut().filter(|f| f.client == from).for_each(|f| f.client = to.to_string());
+}
+
+pub fn delete_client(d: &mut Data, client: &str) {
+    d.follows.retain(|f| f.client != client);
+}
+
 pub fn link_add(d: &mut Data, id: &str, url: &str, title: &str) {
     if let Some(t) = d.tasks.iter_mut().find(|t| t.id == id)
         && url.starts_with("https://")
@@ -322,6 +338,41 @@ mod tests {
         assert_eq!(d.tasks[2].done, 77);
         finish(&mut d, &ids[2], false, 99);
         assert_eq!(d.tasks[2].done, 0);
+    }
+
+    #[test]
+    fn delete_removes_only_that_task() {
+        let mut d = Data::default();
+        let ids: Vec<String> = ["a", "b"].iter().map(|s| add(&mut d, q(s), 1)).collect();
+        delete(&mut d, &ids[0]);
+        delete(&mut d, "nope");
+        assert_eq!(d.tasks.len(), 1);
+        assert_eq!(d.tasks[0].id, ids[1]);
+    }
+
+    #[test]
+    fn rename_client_moves_follow_ups_and_merges() {
+        let mut d = Data::default();
+        follow_add(&mut d, "ACME", "https://acme.test/a", "", 1);
+        follow_add(&mut d, "ACME", "https://acme.test/b", "", 1);
+        follow_add(&mut d, "Globex", "https://globex.test/a", "", 1);
+        rename_client(&mut d, "ACME", "  ACME Corp ");
+        assert_eq!(d.follows.iter().map(|f| f.client.as_str()).collect::<Vec<_>>(), ["ACME Corp", "ACME Corp", "Globex"]);
+        rename_client(&mut d, "ACME Corp", "   ");
+        assert_eq!(d.follows[0].client, "ACME Corp");
+        rename_client(&mut d, "Globex", "ACME Corp");
+        assert!(d.follows.iter().all(|f| f.client == "ACME Corp"));
+    }
+
+    #[test]
+    fn delete_client_removes_all_its_follow_ups() {
+        let mut d = Data::default();
+        follow_add(&mut d, "ACME", "https://acme.test/a", "", 1);
+        follow_add(&mut d, "ACME", "https://acme.test/b", "", 1);
+        follow_add(&mut d, "Globex", "https://globex.test/a", "", 1);
+        delete_client(&mut d, "ACME");
+        assert_eq!(d.follows.len(), 1);
+        assert_eq!(d.follows[0].client, "Globex");
     }
 
     #[test]

@@ -1,3 +1,10 @@
+## 0.2.0 · 2026-12-11
+
+- Supprimez une tâche, depuis sa fiche ou depuis la liste des tâches terminées : le bouton demande d’abord « Supprimer ? », comme toute autre suppression (un lien, un suivi, un client).
+- Renommez un client avec le crayon de son en-tête ; des suivis renommés vers un client existant le rejoignent. Une icône corbeille supprime un client avec ses suivis.
+- Ajoutez une adresse à un client avec le petit « + » de son en-tête, au lieu d’un bouton pleine largeur.
+- Un bouton Annuler (ou Échap) sur chaque formulaire d’ajout : nouvelle tâche, nouveau client, lien et adresse.
+
 ## 0.1.1 · 2026-12-11
 
 - L’import depuis Chrome fonctionne quand Squadron tourne en AppImage : le script qui lit Chrome ne reprend plus les réglages Python de Squadron.

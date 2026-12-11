@@ -91,7 +91,7 @@ body { margin: 0; padding: 24px 32px 60px; background: var(--bg-main); }
 .fw:hover .rm, .fw .rm:hover, .fw .rm:focus { opacity: 1; }
 .fedit, .addfollow { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .fedit input, .addfollow input { height: 28px; box-sizing: border-box; font-size: 12.5px; min-width: 0; }
-.addfollow button { align-self: flex-start; }
+.fbtns { display: flex; gap: 6px; }
 .panel .msg { padding: 0; }
 
 .agents { margin-top: 14px; }
@@ -116,3 +116,18 @@ body { margin: 0; padding: 24px 32px 60px; background: var(--bg-main); }
 .menu .muted { padding: 4px 8px; font-size: 12.5px; }
 .picker { display: flex; gap: 6px; margin-top: 6px; }
 .picker select { height: 28px; padding: 0 8px; font-size: 12.5px; }
+
+.acts, .confirm { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.confirm { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+.confirm .sm { height: 24px; padding: 0 8px; }
+.del:hover, .confirm .yes:hover { color: var(--err-text); }
+button.icon.del:hover { color: var(--err-text); }
+.chead { display: flex; align-items: center; gap: 2px; width: 100%; min-height: 26px; }
+.chead .up, .chead .crename { flex: 1; min-width: 0; }
+.chead .up { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chead .crename { height: 26px; box-sizing: border-box; font-size: 12.5px; }
+.chead .rm { width: 26px; height: 26px; font-size: 14px; opacity: .45; }
+.chead:hover .rm, .chead .rm:hover, .chead .rm:focus { opacity: 1; }
+.add .ghost, .addlink .cancel { background: transparent; }
+#add:has(#q:placeholder-shown) #cancel, .addlink:not(:has(input:not(:placeholder-shown))) .fbtns .cancel { display: none; }
+.addlink .fbtns { flex: none; }

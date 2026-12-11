@@ -11,7 +11,7 @@ squadron.language?.((l) => {
 const T =
   lang === 'fr'
     ? {
-        add: 'Nouvelle tâche : titre, clé Jira ou lien…', addBtn: 'Ajouter', now: 'Maintenant', next: 'Ensuite', done: 'Terminées', reopen: 'Rouvrir', finish: 'Terminer',
+        add: 'Nouvelle tâche : titre, clé Jira ou lien…', addBtn: 'Ajouter', now: 'Maintenant', next: 'Ensuite', done: 'Terminées', reopen: 'Rouvrir', finish: 'Terminer', del: 'Supprimer', delQ: 'Supprimer\u00a0?', yes: 'Oui', no: 'Non', cancel: 'Annuler', renameClient: (c) => `Renommer le client ${c}`, addAddr: (c) => `Ajouter une adresse à ${c}`, delClient: (c) => `Supprimer le client ${c}`,
         project: 'Projet', none: 'Aucun', drag: 'Glisser pour réordonner', links: 'Liens', addLink: 'Collez un lien et appuyez sur Entrée', rmLink: 'Retirer le lien',
         notes: { now: ['Où j’en suis', 'Où en est-elle ?'], next: ['Prochaine étape', 'Et ensuite ?'], waiting: ['J’attends', 'Personne'] },
         byAgent: (n) => (n ? `par l’agent « ${n} »` : 'par un agent'), byYou: 'vous', since: 'depuis le', today: (h) => `aujourd’hui à ${h}`, stateToday: (h) => `état d’aujourd’hui à ${h}`, stateOn: (d, h) => `état du ${d} à ${h}`, colon: '\u00a0: ', waits: 'vous attend', waitFor: 'J’attends', nextSig: 'Prochaine :',
@@ -26,7 +26,7 @@ const T =
         pipe: { SUCCESSFUL: '✓ réussi', FAILED: '✗ échoué', ERROR: '✗ en erreur', IN_PROGRESS: 'en cours', RUNNING: 'en cours', PENDING: 'en attente', PAUSED: 'en pause', STOPPED: 'arrêté', EXPIRED: 'expiré' },
       }
     : {
-        add: 'New task: a title, a Jira key or a link…', addBtn: 'Add', now: 'Now', next: 'Next', done: 'Done', reopen: 'Reopen', finish: 'Finish',
+        add: 'New task: a title, a Jira key or a link…', addBtn: 'Add', now: 'Now', next: 'Next', done: 'Done', reopen: 'Reopen', finish: 'Finish', del: 'Delete', delQ: 'Delete?', yes: 'Yes', no: 'No', cancel: 'Cancel', renameClient: (c) => `Rename client ${c}`, addAddr: (c) => `Add an address to ${c}`, delClient: (c) => `Delete client ${c}`,
         project: 'Project', none: 'None', drag: 'Drag to reorder', links: 'Links', addLink: 'Paste a link and press Enter', rmLink: 'Remove the link',
         notes: { now: ['Where I left off', 'Where does it stand?'], next: ['Next step', 'What comes next?'], waiting: ['Waiting for', 'Nobody'] },
         byAgent: (n) => (n ? `by the agent “${n}”` : 'by an agent'), byYou: 'you', since: 'since', today: (h) => `today at ${h}`, stateToday: (h) => `state from today at ${h}`, stateOn: (d, h) => `state from ${d} at ${h}`, colon: ': ', waits: 'waits for you', waitFor: 'Waiting for', nextSig: 'Next:',
@@ -46,7 +46,8 @@ const list = $('#list')
 const rail = $('#rail')
 $('#q').placeholder = T.add
 $('#q').setAttribute('aria-label', T.add)
-$('#add button').textContent = T.addBtn
+$('#add .primary').textContent = T.addBtn
+$('#cancel').textContent = T.cancel
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const today = (at) => new Date(at * 1000).toDateString() === new Date().toDateString()
 const when = (at) => (today(at) ? T.today(hhmm(at)) : new Date(at * 1000).toLocaleDateString(lang, { day: '2-digit', month: '2-digit' }))
@@ -64,6 +65,9 @@ let imported = false
 let lastAt = null
 let addTo = null
 let editFollow = null
+let renamingClient = null
+let confirmKey = null
+let delTimer = 0
 let linkMenu = null
 let picker = null
 let errText = ''
@@ -94,6 +98,12 @@ const sigHTML = (t) => {
   return g ? `<span class="sig ${g.hot ? 'hot' : ''}">${g.hot ? '<span class="dot"></span>' : ''}${esc(g.text)}</span>` : '<span></span>'
 }
 
+const byK = (k) => [...document.querySelectorAll('[data-k]')].find((e) => e.dataset.k === k)
+const delBtn = (key, msg, label, cls = 'sm ghost del', text = T.del) =>
+  confirmKey === key
+    ? `<span class="confirm" role="group" aria-label="${T.delQ}"><span>${T.delQ}</span><button class="sm yes" data-act="del-yes" data-msg="${esc(JSON.stringify(msg))}" data-k="dy:${esc(key)}">${T.yes}</button><button class="sm ghost" data-act="del-no" data-k="dn:${esc(key)}">${T.no}</button></span>`
+    : `<button class="${cls}" aria-label="${esc(label)}" ${cls.includes('icon') ? `title="${esc(label)}"` : ''} data-act="del" data-key="${esc(key)}" data-k="d:${esc(key)}">${text}</button>`
+
 function noteHTML(t, f) {
   const n = t[f]
   const by = !n.text ? '' : n.by || n.agent ? `<div class="by agent">${esc(T.byAgent(n.by))} · ${when(n.at)}</div>` : n.at ? `<div class="by">${T.byYou} · ${when(n.at)}</div>` : ''
@@ -108,13 +118,13 @@ function linkHTML(t, l) {
   const cls = v?.error || v?.tone === 'err' ? 'err' : v?.tone === 'ok' ? 'ok' : ''
   const text = v && (v.text || msg) ? `<span class="st ${cls}">${changed(l, v) ? '<span class="dot"></span>' : ''}${esc([v.text && liveText(v), msg, v.error && v.text && v.at && stateFrom(v.at)].filter(Boolean).join(' · '))}</span>` : ''
   const fix = v?.error === 'no-account' || v?.error === 'refused' ? `<button class="sm ghost" data-act="account" data-url="${esc(l.url)}">${T.account}</button>` : ''
-  return `<div class="lk">${name}<span class="lk-wrap">${text}${fix}<button class="icon rm" aria-label="${T.rename}" data-act="rename" data-id="${t.id}" data-url="${esc(l.url)}">✎</button><button class="icon rm" aria-label="${T.rmLink}" data-act="rmlink" data-id="${t.id}" data-url="${esc(l.url)}">×</button></span></div>`
+  return `<div class="lk">${name}<span class="lk-wrap">${text}${fix}<button class="icon rm" aria-label="${T.rename}" data-act="rename" data-id="${t.id}" data-url="${esc(l.url)}">✎</button>${delBtn(`l:${t.id}:${l.url}`, { type: 'link.remove', id: t.id, url: l.url }, T.rmLink, 'icon rm', '×')}</span></div>`
 }
 function cardBody(t) {
   return `<div class="cols">
     <div class="notes">${['now', 'next', 'waiting'].map((f) => noteHTML(t, f)).join('')}</div>
     <div><div class="sub"><span class="up">${T.links}</span></div>${t.links.map((l) => linkHTML(t, l)).join('')}
-      <form class="addlink" data-id="${t.id}"><input data-k="l:${t.id}" aria-label="${T.addLink}" placeholder="${T.addLink}" /><input class="ltitle" data-k="lt:${t.id}" aria-label="${T.titleOpt}" placeholder="${T.titleOpt}" /><button class="sm" type="submit">${T.addBtn}</button></form><div class="msg" role="alert"></div>${agentsHTML(t)}</div></div>`
+      <form class="addlink" data-id="${t.id}"><input data-k="l:${t.id}" aria-label="${T.addLink}" placeholder="${T.addLink}" /><input class="ltitle" data-k="lt:${t.id}" aria-label="${T.titleOpt}" placeholder="${T.titleOpt}" /><span class="fbtns"><button class="sm" type="submit">${T.addBtn}</button><button class="sm ghost cancel" type="button" data-act="link-cancel">${T.cancel}</button></span></form><div class="msg" role="alert"></div>${agentsHTML(t)}</div></div>`
 }
 const stateOf = (a) => (a.archived ? 'archived' : a.waiting || a.status)
 function agentsHTML(t) {
@@ -131,12 +141,13 @@ function railHTML(s) {
   const err = s.chromeError ? `<div class="chrome-err">${esc(T.cerr[s.chromeError] || s.chromeError)}</div>` : ''
   const sort = s.inbox.map((g) => `<div class="sort-row" data-group="${esc(g.id)}"><span class="nm">${esc(g.name)}</span><button class="sm" data-act="classify" data-work="1" data-gid="${esc(g.id)}">${T.work}</button><button class="sm ghost" data-act="classify" data-work="0" data-gid="${esc(g.id)}">${T.priv}</button></div>`).join('')
   const clients = [...new Set(s.follows.map((f) => f.client))]
-  const form = (c) => `<form class="addfollow" data-client="${esc(c ?? '')}">${c === '' ? `<input data-k="fc" aria-label="${T.client}" placeholder="${T.client}" />` : ''}<input data-k="fu:${esc(c)}" aria-label="${T.followUrl}" placeholder="${T.followUrl}" /><input data-k="ft:${esc(c)}" aria-label="${T.titleOpt}" placeholder="${T.titleOpt}" /><button class="sm" type="submit">${T.addBtn}</button></form><div class="msg" role="alert"></div>`
+  const form = (c) => `<form class="addfollow" data-client="${esc(c ?? '')}">${c === '' ? `<input data-k="fc" aria-label="${T.client}" placeholder="${T.client}" />` : ''}<input data-k="fu:${esc(c)}" aria-label="${T.followUrl}" placeholder="${T.followUrl}" /><input data-k="ft:${esc(c)}" aria-label="${T.titleOpt}" placeholder="${T.titleOpt}" /><span class="fbtns"><button class="sm" type="submit">${T.addBtn}</button><button class="sm ghost" type="button" data-act="follow-cancel">${T.cancel}</button></span></form><div class="msg" role="alert"></div>`
   const row = (f) =>
     editFollow === f.id
       ? `<div class="fedit" data-id="${f.id}"><input data-k="fe:c" aria-label="${T.client}" value="${esc(f.client)}" placeholder="${T.client}" /><input data-k="fe:t" aria-label="${T.titleOpt}" value="${esc(f.title)}" placeholder="${esc(short(f.url))}" /></div>`
-      : `<div class="fw">${f.url.startsWith('https://') ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title || short(f.url))}</a>` : `<span class="plain">${esc(f.title || short(f.url))}</span>`}<button class="icon rm" aria-label="${T.editFollow}" data-act="follow-edit" data-id="${f.id}">✎</button><button class="icon rm" aria-label="${T.rmFollow}" data-act="follow-rm" data-id="${f.id}">×</button></div>`
-  const fl = clients.map((c) => `<div class="client"><div class="up">${esc(c)}</div>${s.follows.filter((f) => f.client === c).map(row).join('')}${addTo === c ? form(c) : `<button class="sm ghost" data-act="follow-add" data-client="${esc(c)}">${T.addBtn}</button>`}</div>`).join('')
+      : `<div class="fw">${f.url.startsWith('https://') ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title || short(f.url))}</a>` : `<span class="plain">${esc(f.title || short(f.url))}</span>`}<button class="icon rm" aria-label="${T.editFollow}" data-act="follow-edit" data-id="${f.id}">✎</button>${delBtn(`f:${f.id}`, { type: 'follow.remove', id: f.id }, T.rmFollow, 'icon rm', '×')}</div>`
+  const head = (c) => `<div class="chead">${renamingClient === c ? `<input class="crename" aria-label="${esc(T.renameClient(c))}" data-k="cr:${esc(c)}" value="${esc(c)}" />` : `<div class="up">${esc(c)}</div>`}<button class="icon rm" aria-label="${esc(T.renameClient(c))}" title="${esc(T.renameClient(c))}" data-act="client-rename" data-client="${esc(c)}">✎</button><button class="icon rm" aria-label="${esc(T.addAddr(c))}" title="${esc(T.addAddr(c))}" data-act="follow-add" data-client="${esc(c)}">+</button>${delBtn(`c:${c}`, { type: 'client.delete', client: c }, T.delClient(c), 'icon rm', '🗑')}</div>`
+  const fl = clients.map((c) => `<div class="client">${head(c)}${s.follows.filter((f) => f.client === c).map(row).join('')}${addTo === c ? form(c) : ''}</div>`).join('')
   const nw = addTo === '' ? `<div class="client">${form('')}</div>` : `<button class="sm ghost" data-act="follow-add" data-client="">${T.newClient}</button>`
   return `<section class="panel"><button class="sm" data-act="chrome">${T.imp}</button>${s.chromeAt ? `<div class="by">${T.chromeAt(hhmm(s.chromeAt))}</div>` : ''}${err}</section>
     <section class="panel"><div class="up">${T.sort}${s.inbox.length ? ` <span class="badge">${s.inbox.length}</span>` : ''}</div>${sort || `<div class="muted">${T.sortNone}</div>`}${s.unnamed ? `<div class="by">${T.unnamed(s.unnamed)}</div>` : ''}${imported ? `<div class="by">${T.imported}</div>` : ''}</section>
@@ -147,7 +158,7 @@ function projectHTML(t) {
   if (t.project && !S.projects.some((p) => p.dir === t.project)) opts.push(`<option value="${esc(t.project)}" selected>${esc(t.project.split('/').pop())}</option>`)
   return `<label class="proj">${T.project} <select data-field="project" data-id="${t.id}" data-k="${t.id}:project"><option value="">${T.none}</option>${opts.join('')}</select></label>`
 }
-const finishBtn = (t) => `<button class="sm" data-act="done" data-id="${t.id}">${T.finish}</button>`
+const finishBtn = (t) => `<button class="sm" data-act="done" data-id="${t.id}">${T.finish}</button>${delBtn(`t:${t.id}`, { type: 'delete', id: t.id }, T.del)}`
 const handle = (id) => `<span class="handle" draggable="true" data-drag="${id}" title="${T.drag}" aria-hidden="true">⠿</span>`
 
 function render(s) {
@@ -163,7 +174,7 @@ function render(s) {
   firstId = first?.id ?? null
   const now = first ? `<div class="now"><div class="lbl up">${T.now}</div><div class="card" tabindex="0" role="group" aria-label="${esc(first.title)}" data-row="${first.id}" data-k="r:${first.id}"><div class="card-top">${handle(first.id)}<span class="card-key">${esc(first.key)}</span><input class="card-title" aria-label="${T.taskTitle}" data-field="title" data-id="${first.id}" data-k="${first.id}:title" data-orig="${esc(first.title)}" value="${esc(first.title)}" />${projectHTML(first)}${finishBtn(first)}</div>${cardBody(first)}</div></div>` : ''
   const next = rest.map((t, i) => `<div class="row ${openId === t.id ? 'on' : ''}" tabindex="0" role="button" aria-expanded="${openId === t.id}" data-row="${t.id}" data-k="r:${t.id}" data-act="row" data-id="${t.id}">${handle(t.id)}<span class="rank">${i + 2}</span><span class="key">${esc(t.key)}</span><span class="ttl">${esc(t.title)}</span>${sigHTML(t)}</div>${openId === t.id ? `<div class="card card-under"><div class="card-top">${projectHTML(t)}<span class="sp"></span>${finishBtn(t)}</div>${cardBody(t)}</div>` : ''}`).join('')
-  const fold = done.length ? `<button class="fold" data-act="fold">${foldDone ? '▾' : '▸'} ${T.done} (${done.length})</button>${foldDone ? done.map((t) => `<div class="donerow"><span class="key">${esc(t.key)}</span><span class="ttl">${esc(t.title)}</span><span class="by">${when(t.done)}</span><button class="sm ghost" data-act="reopen" data-id="${t.id}">${T.reopen}</button></div>`).join('') : ''}` : ''
+  const fold = done.length ? `<button class="fold" data-act="fold">${foldDone ? '▾' : '▸'} ${T.done} (${done.length})</button>${foldDone ? done.map((t) => `<div class="donerow"><span class="key">${esc(t.key)}</span><span class="ttl">${esc(t.title)}</span><span class="by">${when(t.done)}</span><span class="acts"><button class="sm ghost" data-act="reopen" data-id="${t.id}">${T.reopen}</button>${delBtn(`t:${t.id}`, { type: 'delete', id: t.id }, T.del)}</span></div>`).join('') : ''}` : ''
   rendering = true
   list.innerHTML = `${now}${rest.length ? `<div class="lbl up">${T.next}</div>` : ''}${next}${fold}`
   rail.innerHTML = railHTML(s)
@@ -193,6 +204,13 @@ const send = (m) => {
   errText = ''
   squadron.send(m)
 }
+const cancelDel = () => {
+  clearTimeout(delTimer)
+  const key = confirmKey
+  confirmKey = null
+  render(S)
+  if (key) byK(`d:${key}`)?.focus()
+}
 const onClick = (e) => {
   const b = e.target.closest('[data-act]')
   if (!b || e.target.closest('a')) return
@@ -209,12 +227,36 @@ const onClick = (e) => {
     renaming = { id, url }
     render(S)
     list.querySelector('.rename').select()
-  } else if (act === 'rmlink') send({ type: 'link.remove', id, url })
+  }
   else if (act === 'account') send({ type: 'account', site: new URL(url).host, account: S.live[url]?.account || '' })
   else if (act === 'chrome') send({ type: 'chrome' })
   else if (act === 'classify') {
     errFor = null
     send({ type: 'classify', id: b.dataset.gid, work: b.dataset.work === '1' })
+  } else if (act === 'del') {
+    confirmKey = b.dataset.key
+    clearTimeout(delTimer)
+    delTimer = setTimeout(cancelDel, 4000)
+    render(S)
+    byK(`dn:${b.dataset.key}`)?.focus()
+  } else if (act === 'del-no') cancelDel()
+  else if (act === 'del-yes') {
+    clearTimeout(delTimer)
+    confirmKey = null
+    send(JSON.parse(b.dataset.msg))
+    render(S)
+  } else if (act === 'link-cancel') {
+    const form = b.closest('form')
+    form.querySelectorAll('input').forEach((i) => (i.value = ''))
+    form.nextElementSibling.textContent = ''
+    document.activeElement?.blur?.()
+  } else if (act === 'follow-cancel') {
+    addTo = null
+    render(S)
+  } else if (act === 'client-rename') {
+    renamingClient = b.dataset.client
+    render(S)
+    rail.querySelector('.crename').select()
   } else if (act === 'follow-add') {
     addTo = b.dataset.client
     render(S)
@@ -223,8 +265,7 @@ const onClick = (e) => {
     editFollow = id
     render(S)
     rail.querySelector('.fedit input').select()
-  } else if (act === 'follow-rm') send({ type: 'follow.remove', id })
-  else if (act === 'agent.show') send({ type: 'agent.show', agent })
+  } else if (act === 'agent.show') send({ type: 'agent.show', agent })
   else if (act === 'agent.unlink') send({ type: 'agent.unlink', id, agent })
   else if (act === 'agent.link') {
     linkMenu = null
@@ -310,7 +351,30 @@ const commitFollow = (box) => {
   send({ type: 'follow.edit', id: box.dataset.id, client: client.value.trim(), title: title.value.trim() })
   render(S)
 }
+const commitClient = (el) => {
+  const from = renamingClient
+  renamingClient = null
+  const to = el.value.trim()
+  if (from !== null && to && to !== from) send({ type: 'client.rename', from, to })
+  render(S)
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && confirmKey) cancelDel()
+})
 rail.addEventListener('keydown', (e) => {
+  if (e.target.classList.contains('crename')) {
+    if (e.key === 'Enter') commitClient(e.target)
+    else if (e.key === 'Escape') {
+      renamingClient = null
+      render(S)
+    }
+    return
+  }
+  if (e.key === 'Escape' && e.target.closest('.addfollow')) {
+    addTo = null
+    render(S)
+    return
+  }
   const box = e.target.closest('.fedit')
   if (!box) return
   if (e.key === 'Enter') commitFollow(box)
@@ -320,6 +384,14 @@ rail.addEventListener('keydown', (e) => {
   }
 })
 rail.addEventListener('focusout', (e) => {
+  if (rendering) return
+  if (e.target.classList.contains('crename')) return commitClient(e.target)
+  const form = e.target.closest('.addfollow')
+  if (form && !form.contains(e.relatedTarget) && !e.relatedTarget?.closest('[data-act]') && [...form.querySelectorAll('input')].every((i) => !i.value.trim())) {
+    addTo = null
+    render(S)
+    return
+  }
   const box = e.target.closest('.fedit')
   if (!rendering && box && !box.contains(e.relatedTarget)) commitFollow(box)
 })
@@ -331,7 +403,19 @@ $('#add').addEventListener('submit', (e) => {
 })
 
 const openIds = () => S.tasks.filter((t) => !t.done).map((t) => t.id)
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') $('#q').value = ''
+})
+$('#cancel').addEventListener('click', () => {
+  $('#q').value = ''
+  $('#q').focus()
+})
 list.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.closest('.addlink')) {
+    e.target.closest('.addlink').querySelectorAll('input').forEach((i) => (i.value = ''))
+    e.target.blur()
+    return
+  }
   if (e.target.classList.contains('rename')) {
     if (e.key === 'Enter') commitRename(e.target)
     else if (e.key === 'Escape') {
