@@ -18,7 +18,7 @@ fn args(d: &Data, read: &[String], profile: &str) -> Value {
 }
 
 fn parse_output(code: i32, stdout: &str) -> Result<Value, String> {
-    let v: Value = serde_json::from_str(stdout).map_err(|_| "unreadable".to_string())?;
+    let v: Value = serde_json::from_str(stdout).map_err(|_| "no-start".to_string())?;
     if let Some(e) = v["error"].as_str() {
         return Err(e.to_string());
     }
@@ -281,7 +281,9 @@ mod tests {
     #[test]
     fn script_output_becomes_a_scan_or_an_error() {
         assert_eq!(parse_output(1, r#"{"error":"no-session"}"#), Err("no-session".into()));
-        assert_eq!(parse_output(1, "boom"), Err("unreadable".into()));
+        assert_eq!(parse_output(1, "boom"), Err("no-start".into()));
+        assert_eq!(parse_output(127, ""), Err("no-start".into()));
+        assert_eq!(parse_output(1, r#"{"error":"unreadable"}"#), Err("unreadable".into()));
         assert_eq!(parse_output(0, r#"{"at":1,"groups":[],"unnamed":0}"#).unwrap()["at"], 1);
     }
 }
