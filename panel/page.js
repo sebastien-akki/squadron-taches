@@ -14,7 +14,7 @@ const T =
         add: 'Nouvelle tâche : titre, clé Jira ou lien…', addBtn: 'Ajouter', now: 'Maintenant', next: 'Ensuite', done: 'Terminées', reopen: 'Rouvrir', finish: 'Terminer',
         project: 'Projet', none: 'Aucun', drag: 'Glisser pour réordonner', links: 'Liens', addLink: 'Collez un lien et appuyez sur Entrée', rmLink: 'Retirer le lien',
         notes: { now: ['Où j’en suis', 'Où en est-elle ?'], next: ['Prochaine étape', 'Et ensuite ?'], waiting: ['J’attends', 'Personne'] },
-        byAgent: (n) => (n ? `par l’agent « ${n} »` : 'par un agent'), byYou: 'vous', since: 'depuis le', today: (h) => `aujourd’hui à ${h}`, colon: '\u00a0: ', waits: 'vous attend', waitFor: 'J’attends', nextSig: 'Prochaine :',
+        byAgent: (n) => (n ? `par l’agent « ${n} »` : 'par un agent'), byYou: 'vous', since: 'depuis le', today: (h) => `aujourd’hui à ${h}`, stateToday: (h) => `état d’aujourd’hui à ${h}`, stateOn: (d, h) => `état du ${d} à ${h}`, colon: '\u00a0: ', waits: 'vous attend', waitFor: 'J’attends', nextSig: 'Prochaine :',
         account: 'Connecter un compte', titleOpt: 'Titre (facultatif)', taskTitle: 'Titre de la tâche', rename: 'Renommer le lien', httpsOnly: 'Seuls les liens https:// peuvent être ajoutés.', err: { 'no-account': 'Pas de compte pour ce site', refused: 'Accès refusé', other: 'Injoignable' },
         imp: 'Importer depuis Chrome', sort: 'À classer', sortNone: 'Rien à classer', work: 'Travail', priv: 'Privé', chromeAt: (h) => `État de Chrome à ${h}`,
         unnamed: (n) => `${n} ${n > 1 ? 'groupes sans nom ignorés' : 'groupe sans nom ignoré'}\u00a0: nommez-${n > 1 ? 'les' : 'le'} dans Chrome pour ${n > 1 ? 'les' : 'le'} importer`,
@@ -29,7 +29,7 @@ const T =
         add: 'New task: a title, a Jira key or a link…', addBtn: 'Add', now: 'Now', next: 'Next', done: 'Done', reopen: 'Reopen', finish: 'Finish',
         project: 'Project', none: 'None', drag: 'Drag to reorder', links: 'Links', addLink: 'Paste a link and press Enter', rmLink: 'Remove the link',
         notes: { now: ['Where I left off', 'Where does it stand?'], next: ['Next step', 'What comes next?'], waiting: ['Waiting for', 'Nobody'] },
-        byAgent: (n) => (n ? `by the agent “${n}”` : 'by an agent'), byYou: 'you', since: 'since', today: (h) => `today at ${h}`, colon: ': ', waits: 'waits for you', waitFor: 'Waiting for', nextSig: 'Next:',
+        byAgent: (n) => (n ? `by the agent “${n}”` : 'by an agent'), byYou: 'you', since: 'since', today: (h) => `today at ${h}`, stateToday: (h) => `state from today at ${h}`, stateOn: (d, h) => `state from ${d} at ${h}`, colon: ': ', waits: 'waits for you', waitFor: 'Waiting for', nextSig: 'Next:',
         account: 'Connect an account', titleOpt: 'Title (optional)', taskTitle: 'Task title', rename: 'Rename the link', httpsOnly: 'Only https:// links can be added.', err: { 'no-account': 'No account for this site', refused: 'Access refused', other: 'Unreachable' },
         imp: 'Import from Chrome', sort: 'To sort', sortNone: 'Nothing to sort', work: 'Work', priv: 'Private', chromeAt: (h) => `Chrome state at ${h}`,
         unnamed: (n) => `${n} unnamed ${n > 1 ? 'groups' : 'group'} ignored: name ${n > 1 ? 'them' : 'it'} in Chrome to import ${n > 1 ? 'them' : 'it'}`,
@@ -50,6 +50,7 @@ $('#add button').textContent = T.addBtn
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const today = (at) => new Date(at * 1000).toDateString() === new Date().toDateString()
 const when = (at) => (today(at) ? T.today(hhmm(at)) : new Date(at * 1000).toLocaleDateString(lang, { day: '2-digit', month: '2-digit' }))
+const stateFrom = (at) => (today(at) ? T.stateToday(hhmm(at)) : T.stateOn(new Date(at * 1000).toLocaleDateString(lang, { day: '2-digit', month: '2-digit' }), hhmm(at)))
 const short = (u) => u.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
 let S = { tasks: [] }
@@ -105,7 +106,7 @@ function linkHTML(t, l) {
   const name = rn ? `<input class="rename" aria-label="${T.rename}" data-k="rn" data-id="${t.id}" data-url="${esc(l.url)}" value="${esc(l.title)}" placeholder="${esc(short(l.url))}" />` : l.url.startsWith('https://') ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${title}</a>` : `<span class="plain">${title}</span>`
   const msg = v?.error ? T.err[v.error] || T.err.other : ''
   const cls = v?.error || v?.tone === 'err' ? 'err' : v?.tone === 'ok' ? 'ok' : ''
-  const text = v && (v.text || msg) ? `<span class="st ${cls}">${changed(l, v) ? '<span class="dot"></span>' : ''}${esc([v.text && liveText(v), msg].filter(Boolean).join(' · '))}</span>` : ''
+  const text = v && (v.text || msg) ? `<span class="st ${cls}">${changed(l, v) ? '<span class="dot"></span>' : ''}${esc([v.text && liveText(v), msg, v.error && v.text && v.at && stateFrom(v.at)].filter(Boolean).join(' · '))}</span>` : ''
   const fix = v?.error === 'no-account' || v?.error === 'refused' ? `<button class="sm ghost" data-act="account" data-url="${esc(l.url)}">${T.account}</button>` : ''
   return `<div class="lk">${name}<span class="lk-wrap">${text}${fix}<button class="icon rm" aria-label="${T.rename}" data-act="rename" data-id="${t.id}" data-url="${esc(l.url)}">✎</button><button class="icon rm" aria-label="${T.rmLink}" data-act="rmlink" data-id="${t.id}" data-url="${esc(l.url)}">×</button></span></div>`
 }
@@ -160,7 +161,7 @@ function render(s) {
   const [first, ...rest] = open
   if (first && first.id !== firstId) opened(first.id)
   firstId = first?.id ?? null
-  const now = first ? `<div class="now"><div class="lbl up">${T.now}</div><div class="card" tabindex="0" role="button" aria-expanded="true" aria-label="${esc(first.title)}" data-row="${first.id}" data-k="r:${first.id}"><div class="card-top">${handle(first.id)}<span class="card-key">${esc(first.key)}</span><input class="card-title" aria-label="${T.taskTitle}" data-field="title" data-id="${first.id}" data-k="${first.id}:title" data-orig="${esc(first.title)}" value="${esc(first.title)}" />${projectHTML(first)}${finishBtn(first)}</div>${cardBody(first)}</div></div>` : ''
+  const now = first ? `<div class="now"><div class="lbl up">${T.now}</div><div class="card" tabindex="0" role="group" aria-label="${esc(first.title)}" data-row="${first.id}" data-k="r:${first.id}"><div class="card-top">${handle(first.id)}<span class="card-key">${esc(first.key)}</span><input class="card-title" aria-label="${T.taskTitle}" data-field="title" data-id="${first.id}" data-k="${first.id}:title" data-orig="${esc(first.title)}" value="${esc(first.title)}" />${projectHTML(first)}${finishBtn(first)}</div>${cardBody(first)}</div></div>` : ''
   const next = rest.map((t, i) => `<div class="row ${openId === t.id ? 'on' : ''}" tabindex="0" role="button" aria-expanded="${openId === t.id}" data-row="${t.id}" data-k="r:${t.id}" data-act="row" data-id="${t.id}">${handle(t.id)}<span class="rank">${i + 2}</span><span class="key">${esc(t.key)}</span><span class="ttl">${esc(t.title)}</span>${sigHTML(t)}</div>${openId === t.id ? `<div class="card card-under"><div class="card-top">${projectHTML(t)}<span class="sp"></span>${finishBtn(t)}</div>${cardBody(t)}</div>` : ''}`).join('')
   const fold = done.length ? `<button class="fold" data-act="fold">${foldDone ? '▾' : '▸'} ${T.done} (${done.length})</button>${foldDone ? done.map((t) => `<div class="donerow"><span class="key">${esc(t.key)}</span><span class="ttl">${esc(t.title)}</span><span class="by">${when(t.done)}</span><button class="sm ghost" data-act="reopen" data-id="${t.id}">${T.reopen}</button></div>`).join('') : ''}` : ''
   rendering = true
